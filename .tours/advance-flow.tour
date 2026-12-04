@@ -1,0 +1,83 @@
+{
+  "$schema": "https://aka.ms/codetour-schema",
+  "title": "Advance flow: from the stage button to one WhatsApp message",
+  "description": "How one click moves a booking one stage forward and sends exactly one WhatsApp message.",
+  "isPrimary": true,
+  "steps": [
+    {
+      "directory": "lib",
+      "title": "The core, outside React",
+      "description": "Everything that decides behaviour lives in lib/: the pure state machine and templates (workflow.ts), the service layer that talks to MongoDB (bookings.ts), the schemas and indexes (models.ts), the mock WhatsApp sender (whatsapp.ts) and the API error helper (api.ts). The advance flow starts in the UI and ends here."
+    },
+    {
+      "file": "components/BookingDetailClient.tsx",
+      "pattern": "onClick=\\{\\(\\) => setSheetOpen\\(true\\)\\}",
+      "title": "1. The admin presses the stage button",
+      "description": "The button label comes from NEXT_ACTION_LABELS for the current stage. It only opens the confirm sheet; nothing is sent yet. When there is no next stage, the 'Workflow complete' panel replaces the button."
+    },
+    {
+      "file": "components/ConfirmAdvanceSheet.tsx",
+      "pattern": "const previewText",
+      "title": "2. Live preview of the exact message",
+      "description": "The sheet renders the WhatsApp text with the same TEMPLATES and render() the server will use (lib/workflow.ts is DB-free, so the client can import it). The admin approves the exact words before anything is written. Gotcha: on the video step the preview fills in a placeholder link until a URL is typed."
+    },
+    {
+      "file": "components/ConfirmAdvanceSheet.tsx",
+      "pattern": "if \\(!urlValid\\)",
+      "title": "3. Client-side guard for the video link",
+      "description": "The submit button stays enabled so an invalid or empty link explains itself: the error is shown, linked to the field with aria-invalid/aria-describedby, and focus returns to the input. No request is sent. The server re-checks anyway (isHttpsUrl), so this guard is for the user's benefit, not for security."
+    },
+    {
+      "file": "components/BookingDetailClient.tsx",
+      "pattern": "const handleConfirmAdvance",
+      "title": "4. Sending the advance",
+      "description": "The request carries expectedStatus: the stage this admin saw. That single field is what makes concurrent advances safe (ADR-0002). loadSeq is bumped so a background refetch that started earlier can't overwrite the fresh result."
+    },
+    {
+      "file": "app/api/bookings/[id]/advance/route.ts",
+      "pattern": "export async function POST",
+      "title": "5. The route validates, then delegates",
+      "description": "readJsonObject rejects malformed JSON or non-object bodies with 400. expectedStatus must be a real stage, videoUrl a string and simulateFailure a boolean, else 422. Every error goes through apiError so the shape is always { error: { code, message, currentStatus? } } (ADR-0006)."
+    },
+    {
+      "file": "lib/bookings.ts",
+      "pattern": "export async function advance",
+      "title": "6. Service entry: compute the next stage",
+      "description": "next(expectedStatus) decides the only legal target, so a client can never skip or roll back (ADR-0001). The video link is required and must be https on the last step, and is capped at 2048 characters."
+    },
+    {
+      "file": "lib/bookings.ts",
+      "pattern": "body = render\\(TEMPLATES\\[to\\]",
+      "title": "7. Render before write",
+      "description": "render() throws if any placeholder is missing, and it runs before the booking is touched. A broken template returns 422 and changes nothing (ADR-0003)."
+    },
+    {
+      "file": "lib/bookings.ts",
+      "pattern": "const moved = await Booking.findOneAndUpdate",
+      "title": "8. The conditional write",
+      "description": "One atomic update matches { _id, status: expectedStatus }. If another admin already advanced, nothing matches and the code returns 409 with currentStatus. statusHistory gets its entry in the same write, so history and status can't disagree."
+    },
+    {
+      "file": "lib/bookings.ts",
+      "pattern": "async function deliverNotification",
+      "title": "9. Send, then record",
+      "description": "The mock provider is called; a thrown error becomes FAILED, never SENT. The stored row keeps the rendered body (ADR-0004). If saving the row itself fails, the stage has already moved, so it logs and returns null instead of reporting a false failure (ADR-0007). A failed send keeps the stage (ADR-0005)."
+    },
+    {
+      "file": "lib/models.ts",
+      "pattern": "notificationSchema.index",
+      "title": "10. The database backstop",
+      "description": "The unique { booking, stage } index means even a bug that bypassed the conditional write could not store two messages for one stage."
+    },
+    {
+      "file": "components/BookingDetailClient.tsx",
+      "pattern": "res.status === 409",
+      "title": "11. What the losing tab sees",
+      "description": "On 409 the sheet closes, the booking is reloaded, and the toast says 'Already moved to <stage>. Refreshed.' If the reload itself fails it says so instead of claiming it refreshed. e2e/double-advance.spec.ts drives exactly this with two browser contexts."
+    },
+    {
+      "title": "Where to go next",
+      "description": "You can now trace an advance end to end. Related paths: retryNotification in lib/bookings.ts (claims the attempt before resending, ADR-0008), the ADR index in docs/adr/README.md, and the tests that pin this flow: lib/bookings.test.ts, lib/api.test.ts and e2e/."
+    }
+  ]
+}

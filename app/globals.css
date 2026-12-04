@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+:root {
+  --surface-page: oklch(0.975 0.011 78);
+  --surface-card: oklch(0.998 0.004 80);
+  --surface-subtle: oklch(0.952 0.015 76);
+  --border-subtle: oklch(0.89 0.018 74);
+
+  --ink-primary: oklch(0.22 0.02 45);
+  --ink-secondary: oklch(0.45 0.02 50);
+  /* Muted ink and accent are tuned to clear WCAG AA (4.5:1) on every surface. */
+  --ink-muted: oklch(0.5 0.018 55);
+
+  --accent: oklch(0.555 0.165 42);
+  --accent-hover: oklch(0.49 0.15 40);
+  --focus-ring: oklch(0.555 0.165 42 / 0.55);
+  --accent-soft: oklch(0.95 0.045 55);
+
+  --wa-header: oklch(0.36 0.065 170);
+  --wa-canvas: oklch(0.935 0.016 82);
+  --wa-bubble: oklch(0.945 0.072 135);
+  --wa-bubble-border: oklch(0.87 0.065 135);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--surface-page);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+}
+
+@layer base {
+  /* Headings never leave a lone word on the last line; short copy avoids orphans. */
+  :where(h1, h2, h3) {
+    text-wrap: balance;
+  }
+  :where(p, li, dd) {
+    text-wrap: pretty;
+  }
+  /* Dates, amounts and counts keep a fixed digit width so columns and counters don't jitter. */
+  :where(table, time, dd, .font-mono) {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Tactile press for primary buttons. Scoped transitions; never `transition: all`. */
+@utility press {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled) {
+      transform: none;
+    }
+  }
+}
+
+/* Grows a small control's tap area to at least 40px tall without changing its look. */
+@utility hit-area {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    /* Vertical inset % resolves against the element's own height: grow by (40px - height) / 2. */
+    inset: min(0px, calc((100% - 40px) / 2)) 0;
+  }
+}
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-sheet-up {
+  animation: sheet-up 220ms var(--ease-out-expo) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
